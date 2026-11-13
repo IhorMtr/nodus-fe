@@ -1,0 +1,126 @@
+@use '@/shared/styles/page' as page;
+
+// ==================== PERIOD ====================
+
+.period {
+  @include page.segmented;
+
+  align-self: center;
+  margin-left: auto;
+}
+
+// ==================== STATS ====================
+
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--color-divider);
+
+  @container (max-width: 760px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @container (max-width: 460px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.stat {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-6);
+  border-left: 1px solid var(--color-divider);
+
+  &:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  dt {
+    color: var(--color-text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: var(--line-height-snug);
+  }
+
+  dd {
+    display: grid;
+    margin: 0;
+    gap: var(--space-3);
+  }
+
+  @container (max-width: 760px) {
+    &:nth-child(2) {
+      padding-left: 0;
+      border-left: 0;
+    }
+  }
+
+  @container (max-width: 460px) {
+    padding-inline: 0;
+    border-top: 1px solid var(--color-divider);
+    border-left: 0;
+
+    &:first-child {
+      border-top: 0;
+    }
+  }
+}
+
+.primary {
+  padding-right: var(--space-8);
+
+  @container (max-width: 760px) {
+    grid-column: 1 / -1;
+    padding-right: 0;
+    border-bottom: 1px solid var(--color-divider);
+  }
+
+  @container (max-width: 460px) {
+    border-bottom: 0;
+  }
+}
+
+.value {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  color: var(--color-text-primary);
+  font-size: var(--font-size-3xl);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.03em;
+  line-height: var(--line-height-tight);
+}
+
+.of {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-regular);
+  letter-spacing: 0;
+}
+
+.meter {
+  display: block;
+  height: 6px;
+  max-width: 320px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-selected);
+
+  span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--color-primary);
+    transition: width var(--transition-normal);
+  }
+}
+
+.hint {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  line-height: var(--line-height-normal);
+}

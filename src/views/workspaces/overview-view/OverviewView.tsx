@@ -1,58 +1,29 @@
 'use client';
 
-import { ArrowRight, Hash, MessageCircle } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useState } from 'react';
 
-import { getChannelColor } from '@/domains/channel/ui/channel-identity';
 import { PresenceIndicator } from '@/domains/presence/ui/presence-indicator';
 import {
   getWorkspaceMemberInitials,
   getWorkspaceMemberName,
 } from '@/domains/workspace/model/members';
-import { Link } from '@/shared/i18n/navigation';
-import { Avatar, getNameInitials } from '@/shared/ui/avatar';
-import { Button } from '@/shared/ui/button';
+import { Avatar } from '@/shared/ui/avatar';
 
+import { LatestAnnouncements } from './components/LatestAnnouncements';
+import {
+  OverviewSection,
+  SectionEmpty,
+  SectionFeedback,
+} from './components/OverviewSection';
+import { CaughtUp, UnreadList } from './components/UnreadList';
+import {
+  ActivityPeriodSwitch,
+  WorkspaceActivity,
+  type ActivityPeriod,
+} from './components/WorkspaceActivity';
 import { useOverviewView } from './hooks/use-overview-view';
-import { ActivitySummary, MetricTotals } from './components/OverviewMetrics';
 import styles from './OverviewView.module.scss';
-
-// ==================== CONSTANTS ====================
-
-const MAX_VISIBLE_UNREAD = 99;
-
-// ==================== SECTION FEEDBACK ====================
-
-function SectionFeedback({
-  loading,
-  error,
-  empty,
-  onRetry,
-}: {
-  loading: boolean;
-  error: boolean;
-  empty: string;
-  onRetry: () => void;
-}) {
-  const t = useTranslations('workspace.overview');
-
-  if (loading) {
-    return <div className={styles.skeleton} aria-label={t('loading')} />;
-  }
-
-  if (error) {
-    return (
-      <div className={styles.feedback} role="alert">
-        <span>{t('loadError')}</span>
-        <Button variant="secondary" size="sm" onClick={onRetry}>
-          {t('retry')}
-        </Button>
-      </div>
-    );
-  }
-
-  return <p className={styles.empty}>{empty}</p>;
-}
 
 // ==================== PAGE VIEW ====================
 
@@ -64,15 +35,23 @@ export function OverviewView({ workspaceId }: { workspaceId: string }) {
   const roles = useTranslations('invite.roles');
   const locale = useLocale();
   const state = useOverviewView(workspaceId);
+  const [period, setPeriod] = useState<ActivityPeriod>(7);
 
   // ==================== DERIVED STATE ====================
 
-  const workspaceName = state.workspace.data?.name ?? t('workspaceFallback');
-  const monogram = workspaceName.trim().charAt(0).toUpperCase();
-  const publishedDate = new Intl.DateTimeFormat(locale, {
-    dateStyle: 'medium',
-  });
-  const metrics = state.visibleMetrics;
+  const workspace = state.workspace.data;
+  const metrics = state.canViewMetrics ? state.metrics.data : undefined;
+  const unreadTotal =
+    state.unread.conversations.length + state.unread.channels.length;
+  const activitySince = metrics
+    ? new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(
+        new Date(
+          period === 7
+            ? metrics.activity.last7Days.since
+            : metrics.activity.last30Days.since
+        )
+      )
+    : null;
 
   // ==================== RENDER ====================
 
@@ -81,228 +60,101 @@ export function OverviewView({ workspaceId }: { workspaceId: string }) {
       {/* ==================== WORKSPACE HEADER ==================== */}
 
       <header className={styles.header}>
-        <span className={styles.monogram} aria-hidden="true">
-          {monogram}
-        </span>
-        <div className={styles.headerText}>
-          <h1>{workspaceName}</h1>
-          <p>{t('description')}</p>
-        </div>
-        {state.members.isSuccess && (
-          <p className={styles.headerMeta}>
-            <span>
-              {t('memberCount', { count: state.members.data.length })}
-            </span>
-            <span className={styles.onlineMeta}>
-              <span aria-hidden="true">
-                <PresenceIndicator status="online" withLabel={false} />
+        <h1>{workspace?.name ?? t('workspaceFallback')}</h1>
+        <p className={styles.headerMeta}>
+          {state.members.isSuccess && (
+            <>
+              <span>
+                {t('memberCount', { count: state.members.data.length })}
               </span>
-              {presence('online', { count: state.onlineCount })}
-            </span>
-          </p>
-        )}
+              <span className={styles.online}>
+                <PresenceIndicator status="online" withLabel={false} />
+                {presence('online', { count: state.onlineCount })}
+              </span>
+            </>
+          )}
+          {workspace && (
+            <span>{t('yourRole', { role: roles(workspace.role) })}</span>
+          )}
+        </p>
       </header>
-
-      {/* ==================== WORKSPACE TOTALS ==================== */}
-
-      {metrics && <MetricTotals metrics={metrics} />}
-
-      {state.canViewMetrics && !metrics && (
-        <section
-          className={styles.metricsFeedback}
-          aria-label={t('metricsTitle')}
-        >
-          <SectionFeedback
-            loading={state.metrics.isPending}
-            error={state.metrics.isError}
-            empty={t('metricsEmpty')}
-            onRetry={() => void state.metrics.refetch()}
-          />
-        </section>
-      )}
 
       <div className={styles.layout}>
         <div className={styles.main}>
-          {/* ==================== CHANNELS ==================== */}
+          {/* ==================== UNREAD ==================== */}
 
-          <section
-            className={styles.section}
-            aria-labelledby="overview-channels"
+          <OverviewSection
+            id="overview-unread"
+            title={t('unreadTitle')}
+            meta={unreadTotal > 0 ? unreadTotal : undefined}
           >
-            <div className={styles.sectionHeader}>
-              <h2 id="overview-channels">{t('channelsTitle')}</h2>
-              {state.channels.data && (
-                <span className={styles.count}>
-                  {state.channels.data.length}
-                </span>
-              )}
-            </div>
-
-            {!state.showChannels && (
+            {state.unread.isPending || state.unread.isError ? (
               <SectionFeedback
-                loading={state.channels.isPending}
-                error={state.channels.isError}
-                empty={t('channelsEmpty')}
-                onRetry={() => void state.channels.refetch()}
+                loading={state.unread.isPending}
+                error={state.unread.isError}
+                onRetry={state.unread.retry}
+              />
+            ) : state.unread.isEmpty ? (
+              <CaughtUp />
+            ) : (
+              <UnreadList
+                workspaceId={workspaceId}
+                conversations={state.unread.conversations}
+                channels={state.unread.channels}
               />
             )}
+          </OverviewSection>
 
-            {state.showChannels && (
-              <ul className={styles.channelList}>
-                {state.visibleChannels.map(channel => (
-                  <li key={channel.id}>
-                    <Link
-                      href={{
-                        pathname:
-                          '/workspaces/[workspaceId]/channels/[channelId]',
-                        params: { workspaceId, channelId: channel.id },
-                      }}
-                      className={styles.channelLink}
-                      data-unread={channel.unreadCount > 0 || undefined}
-                    >
-                      <span className={styles.channelIcon} aria-hidden="true">
-                        <Hash
-                          size={16}
-                          style={{ color: getChannelColor(channel.id) }}
-                        />
-                      </span>
-                      <span className={styles.channelText}>
-                        <span className={styles.channelName}>
-                          {channel.name}
-                        </span>
-                        {channel.unreadCount > 0 && (
-                          <span className={styles.channelMeta}>
-                            {t('unread', { count: channel.unreadCount })}
-                          </span>
-                        )}
-                      </span>
-                      {channel.unreadCount > 0 && (
-                        <span className={styles.unread} aria-hidden="true">
-                          {channel.unreadCount > MAX_VISIBLE_UNREAD
-                            ? `${MAX_VISIBLE_UNREAD}+`
-                            : channel.unreadCount}
-                        </span>
-                      )}
-                      <ArrowRight
-                        size={16}
-                        className={styles.rowArrow}
-                        aria-hidden="true"
-                      />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {/* ==================== ANNOUNCEMENTS ==================== */}
 
-          {/* ==================== LATEST ANNOUNCEMENTS ==================== */}
-
-          <section
-            className={styles.section}
-            aria-labelledby="overview-announcements"
+          <OverviewSection
+            id="overview-announcements"
+            title={t('announcementsTitle')}
+            action={{
+              label: t('viewAll'),
+              href: {
+                pathname: '/workspaces/[workspaceId]/announcements',
+                params: { workspaceId },
+              },
+            }}
           >
-            <div className={styles.sectionHeader}>
-              <h2 id="overview-announcements">{t('announcementsTitle')}</h2>
-              <Link
-                href={{
-                  pathname: '/workspaces/[workspaceId]/announcements',
-                  params: { workspaceId },
-                }}
-                className={styles.sectionAction}
-              >
-                {t('viewAll')}
-                <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
-
-            {!state.showAnnouncements && (
+            {state.announcements.isSuccess ? (
+              state.recentAnnouncements.length > 0 ? (
+                <LatestAnnouncements
+                  workspaceId={workspaceId}
+                  items={state.recentAnnouncements}
+                  authorNames={state.authorNames}
+                />
+              ) : (
+                <SectionEmpty>{t('announcementsEmpty')}</SectionEmpty>
+              )
+            ) : (
               <SectionFeedback
                 loading={state.announcements.isPending}
                 error={state.announcements.isError}
-                empty={t('announcementsEmpty')}
                 onRetry={() => void state.announcements.refetch()}
+                rows={2}
               />
             )}
-
-            {state.showAnnouncements && (
-              <ul className={styles.announcementList}>
-                {state.recentAnnouncements.map(item => {
-                  const author =
-                    state.authorNames.get(item.authorId.toLowerCase()) ??
-                    t('unknownAuthor');
-
-                  return (
-                    <li key={item.id}>
-                      <Link
-                        href={{
-                          pathname: '/workspaces/[workspaceId]/announcements',
-                          params: { workspaceId },
-                          query: { announcement: item.id },
-                        }}
-                        className={styles.announcementLink}
-                      >
-                        <span className={styles.announcementTitle}>
-                          {item.title}
-                        </span>
-                        <span className={styles.preview}>{item.content}</span>
-                        <span className={styles.meta}>
-                          <Avatar
-                            initials={getNameInitials(author)}
-                            size="xs"
-                          />
-                          <span>{author}</span>
-                          {item.publishedAt && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <time dateTime={item.publishedAt}>
-                                {publishedDate.format(
-                                  new Date(item.publishedAt)
-                                )}
-                              </time>
-                            </>
-                          )}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </section>
+          </OverviewSection>
         </div>
 
-        <aside className={styles.aside}>
-          {/* ==================== ACTIVITY ==================== */}
+        {/* ==================== TEAM ==================== */}
 
-          {metrics && <ActivitySummary metrics={metrics} />}
-
-          {/* ==================== TEAM ==================== */}
-
-          <section className={styles.team} aria-labelledby="overview-team">
-            <div className={styles.sectionHeader}>
-              <h2 id="overview-team">{t('teamTitle')}</h2>
-              <Link
-                href={{
-                  pathname: '/workspaces/[workspaceId]/members',
-                  params: { workspaceId },
-                }}
-                className={styles.sectionAction}
-              >
-                {t('viewAll')}
-                <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            </div>
-
-            {!state.showMembers && (
-              <SectionFeedback
-                loading={state.members.isPending}
-                error={state.members.isError}
-                empty={t('teamEmpty')}
-                onRetry={() => void state.members.refetch()}
-              />
-            )}
-
-            {state.showMembers && (
+        <OverviewSection
+          id="overview-team"
+          title={t('teamTitle')}
+          className={styles.team}
+          action={{
+            label: t('viewAll'),
+            href: {
+              pathname: '/workspaces/[workspaceId]/members',
+              params: { workspaceId },
+            },
+          }}
+        >
+          {state.members.isSuccess ? (
+            state.visibleMembers.length > 0 ? (
               <ul className={styles.memberList}>
                 {state.visibleMembers.map(member => (
                   <li
@@ -320,33 +172,57 @@ export function OverviewView({ workspaceId }: { workspaceId: string }) {
                         />
                       }
                     />
-                    <span className={styles.memberText}>
-                      <span className={styles.memberName}>
-                        {getWorkspaceMemberName(member)}
-                      </span>
+                    <span className={styles.memberName}>
+                      {getWorkspaceMemberName(member)}
+                    </span>
+                    {member.role !== 'Member' && (
                       <span className={styles.memberRole}>
                         {roles(member.role)}
                       </span>
-                    </span>
+                    )}
                   </li>
                 ))}
               </ul>
-            )}
-
-            <Link
-              href={{
-                pathname: '/workspaces/[workspaceId]/conversations',
-                params: { workspaceId },
-              }}
-              className={styles.teamFooter}
-            >
-              <MessageCircle size={16} aria-hidden="true" />
-              <span>{t('openConversations')}</span>
-              <ArrowRight size={14} aria-hidden="true" />
-            </Link>
-          </section>
-        </aside>
+            ) : (
+              <SectionEmpty>{t('teamEmpty')}</SectionEmpty>
+            )
+          ) : (
+            <SectionFeedback
+              loading={state.members.isPending}
+              error={state.members.isError}
+              onRetry={() => void state.members.refetch()}
+              rows={4}
+            />
+          )}
+        </OverviewSection>
       </div>
+
+      {/* ==================== ACTIVITY (ADMINS) ==================== */}
+
+      {state.canViewMetrics && (
+        <OverviewSection
+          id="overview-activity"
+          title={t('activityTitle')}
+          className={styles.activity}
+          meta={activitySince && t('activitySince', { date: activitySince })}
+          headerEnd={
+            metrics && (
+              <ActivityPeriodSwitch period={period} onChange={setPeriod} />
+            )
+          }
+        >
+          {metrics ? (
+            <WorkspaceActivity metrics={metrics} period={period} />
+          ) : (
+            <SectionFeedback
+              loading={state.metrics.isPending}
+              error={state.metrics.isError}
+              onRetry={() => void state.metrics.refetch()}
+              rows={1}
+            />
+          )}
+        </OverviewSection>
+      )}
     </div>
   );
 }

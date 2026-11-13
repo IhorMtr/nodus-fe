@@ -3,7 +3,7 @@ export {
   useChannelsQuery,
   useChannelQuery,
 } from './channel-queries';
-export type { Channel } from './channel-types';
+export type { Channel, ChannelWithUnread } from './channel-types';
 export {
   useCreateChannelMutation,
   useRenameChannelMutation,
